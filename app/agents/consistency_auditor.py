@@ -45,7 +45,7 @@ def audit_consistency(claim: dict, evidence: list) -> dict:
                 out.append(_c("C-03", "high", f"Plaque {p} sur la pièce ≠ plaque déclarée {plate}.", [evidence_id(e)]))
 
     # C-04 écart de montant
-    declared, total = declared_amount(claim), estimate_total(evidence)
+    declared, total = declared_amount(claim, evidence), estimate_total(evidence)
     if declared and total and max(declared, total) / min(declared, total) > AMOUNT_GAP_RATIO:
         out.append(_c("C-04", "medium", f"Montant déclaré {declared:.0f} ≠ devis {total:.0f}.", est_refs))
 

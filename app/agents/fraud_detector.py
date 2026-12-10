@@ -26,7 +26,7 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
     """
     history = history or []
     incident, report, start, end = claim_dates(claim)
-    declared = declared_amount(claim)
+    declared = declared_amount(claim, evidence)
     est_total = estimate_total(evidence)
     estimates = evidence_of(evidence, "estimate")
     images = evidence_of(evidence, "image")
@@ -103,7 +103,7 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
 
     score = min(100, sum(s["weight"] for s in signals if s["triggered"]))
     level = "high" if score >= LEVEL_HIGH else "medium" if score >= LEVEL_MEDIUM else "low"
-    route = {"high": "fraud_review", "medium": "human_review", "low": "auto"}[level]
+    route = {"high": "fraud_review", "medium": "human_review", "low": "automatic"}[level]
     fired = [s for s in signals if s["triggered"]]
     summary = (f"Score de fraude {score}/100 ({level}). "
                + ("Signaux : " + ", ".join(f"{s['code']} {s['label']}" for s in fired) if fired

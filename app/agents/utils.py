@@ -94,6 +94,8 @@ def kind(e: dict) -> str:
         return explicit
     st = str(e.get("source_type", "")).lower()
     f = fields(e)
+    if str(f.get("document_kind", "")).lower() in ("repair_estimate", "estimate", "quote"):
+        return "estimate"
     if st == "image":
         return "image"
     if st in ("pdf", "document", "text", "txt", "estimate"):
@@ -127,15 +129,24 @@ def claim_dates(claim: dict):
     incident = parse_date(pick(claim, "incident_date", "date_of_loss", "loss_date") or inc.get("date"))
     report = parse_date(pick(claim, "report_date", "declaration_date", "reported_at", "claim_date", "declared_at"))
     start = parse_date(pick(claim, "policy_start_date", "policy_start", "effective_date")
-                       or pick(pol, "start_date", "effective_date", "policy_start_date"))
+                       or pick(pol, "start_date", "effective_date", "policy_start_date", "valid_from"))
     end = parse_date(pick(claim, "policy_end_date", "policy_end", "expiry_date")
-                     or pick(pol, "end_date", "expiry_date", "policy_end_date"))
+                     or pick(pol, "end_date", "expiry_date", "policy_end_date", "valid_to", "valid_until"))
     return incident, report, start, end
 
 
-def declared_amount(claim: dict) -> Optional[float]:
+def declared_amount(claim: dict, evidence: Optional[list] = None) -> Optional[float]:
     v = to_float(pick(claim, "declared_amount", "claimed_amount", "amount_claimed"))
-    return v if v is not None else to_float(_sub(claim, "incident").get("estimated_amount_eur"))
+    if v is None:
+        v = to_float(_sub(claim, "incident").get("estimated_amount_eur"))
+    if v is None:
+        v = to_float(claim.get("estimated_amount_eur"))
+    if v is None:  # montant déclaré tel qu'extrait dans le store (attribut estimated_amount_eur)
+        for e in evidence or []:
+            v = to_float(fields(e).get("estimated_amount_eur"))
+            if v is not None:
+                break
+    return v
 
 
 def claim_plate(claim: dict):
@@ -163,7 +174,7 @@ def documents_given(claim: dict) -> list:
 
 
 def estimate_total(evidence: list) -> Optional[float]:
-    totals = [to_float(pick(fields(e), "total_amount", "total", "amount", "amount_eur"))
+    totals = [to_float(pick(fields(e), "total_amount", "total", "amount", "amount_eur", "total_amount_eur", "total_ttc_eur"))
               for e in evidence_of(evidence, "estimate")]
     totals = [t for t in totals if t is not None]
     return max(totals) if totals else None

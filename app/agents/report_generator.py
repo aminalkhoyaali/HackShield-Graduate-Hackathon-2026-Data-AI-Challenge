@@ -8,11 +8,11 @@ def merge_route(decision: Optional[dict], fraud: dict, audit: dict) -> str:
     """Route finale. La fraude élevée prime ; sinon on respecte la décision du membre 1."""
     if fraud["level"] == "high":
         return "fraud_review"
-    if decision and decision.get("route") and decision["route"] != "auto":
+    if decision and decision.get("route") and decision["route"] != "automatic":
         return decision["route"]
     if fraud["level"] == "medium" or audit["contradictions"] or audit["missing_documents"]:
         return "human_review"
-    return (decision or {}).get("route", "auto")
+    return (decision or {}).get("route", "automatic")
 
 
 def generate_report(claim: dict, evidence: list, fraud: dict, audit: dict,
@@ -23,7 +23,7 @@ def generate_report(claim: dict, evidence: list, fraud: dict, audit: dict,
 
     L += ["## 1. Décision", ""]
     if decision:
-        L.append(f"- Couverture (membre 1) : **{decision.get('decision', 'n/a')}**")
+        L.append(f"- Couverture (membre 1) : **{decision.get('coverage_decision', decision.get('decision', 'n/a'))}**")
     L += [f"- Route finale : **{route}**",
           f"- Score de fraude : **{fraud['score_100']}/100** ({fraud['level']})", ""]
 

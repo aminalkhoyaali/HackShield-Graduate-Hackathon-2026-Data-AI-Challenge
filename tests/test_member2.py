@@ -16,7 +16,7 @@ EVID = json.loads((FIX / "expected-evidence-store.json").read_text(encoding="utf
 def test_demo_claim_is_clean():
     f = detect_fraud(CLAIM, EVID)
     a = audit_consistency(CLAIM, EVID)
-    assert f["level"] == "low" and f["route_hint"] == "auto"
+    assert f["level"] == "low" and f["route_hint"] == "automatic"
     assert a["status"] == "consistent" and a["issues"] == []
 
 
@@ -43,6 +43,6 @@ def test_api_sample_and_analyze(monkeypatch):
     monkeypatch.setattr(main, "SAMPLE_DIR", FIX)
     c = TestClient(main.app)
     body = c.get("/analyze/sample").json()
-    assert body["final_route"] == "auto" and body["consistency"]["status"] == "consistent"
+    assert body["final_route"] == "automatic" and body["consistency"]["status"] == "consistent"
     res = c.post("/analyze", json={"claim": CLAIM, "evidence": EVID})
     assert res.status_code == 200 and "Rapport d'analyse" in res.json()["report_markdown"]
