@@ -1,5 +1,22 @@
+<<<<<<< HEAD
 fastapi
 uvicorn[standard]
 pydantic
 pytest
 httpx
+=======
+
+fastapi
+uvicorn[standard]
+streamlit
+pydantic
+jsonschema
+pandas
+numpy
+scikit-learn
+python-multipart
+pillow
+pymupdf
+pytest
+python-dotenv
+>>>>>>> BRANCH_Quantum-Duo
