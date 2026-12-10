@@ -111,16 +111,24 @@ def evidence_of(evidence: list, *types: str) -> list:
     return [e for e in evidence or [] if kind(e) in wanted]
 
 
+CLEAR_WORDS = ("intact", "undamaged", "aucun dommage", "sans dommage")
+
+
 def image_zones(images: list):
-    """(zones endommagées, zones photographiées sans dommage)."""
+    """(zones endommagées, zones photographiées sans dommage).
+    Utilise attributes.zone/severity si présents, sinon analyse le texte title/description de l'image."""
     damaged, clear = set(), set()
     for e in images:
         f = fields(e)
-        zs = norm_zones(pick(f, "damage_zones", "zones", "detected_zones", "damage_zone", "zone"))
-        if str(pick(f, "severity", default="")).lower() in ("none", "no_damage", "aucun"):
-            clear |= zs
+        explicit = pick(f, "damage_zones", "zones", "detected_zones", "damage_zone", "zone")
+        if explicit:
+            zs = norm_zones(explicit)
+            is_clear = str(pick(f, "severity", default="")).lower() in ("none", "no_damage", "aucun")
         else:
-            damaged |= zs
+            text = " ".join(str(x) for x in (f.get("title"), f.get("description"), e.get("claim")) if x).lower()
+            zs = norm_zones(text)
+            is_clear = any(w in text for w in CLEAR_WORDS)
+        (clear if is_clear else damaged).update(zs)
     return damaged, clear
 
 
@@ -129,9 +137,9 @@ def claim_dates(claim: dict):
     incident = parse_date(pick(claim, "incident_date", "date_of_loss", "loss_date") or inc.get("date"))
     report = parse_date(pick(claim, "report_date", "declaration_date", "reported_at", "claim_date", "declared_at"))
     start = parse_date(pick(claim, "policy_start_date", "policy_start", "effective_date")
-                       or pick(pol, "start_date", "effective_date", "policy_start_date", "valid_from"))
+                       or pick(pol, "start_date", "effective_from", "effective_date", "policy_start_date", "valid_from"))
     end = parse_date(pick(claim, "policy_end_date", "policy_end", "expiry_date")
-                     or pick(pol, "end_date", "expiry_date", "policy_end_date", "valid_to", "valid_until"))
+                     or pick(pol, "end_date", "effective_to", "expiry_date", "policy_end_date", "valid_to", "valid_until"))
     return incident, report, start, end
 
 
@@ -160,8 +168,18 @@ def declared_zones(claim: dict) -> set:
     return norm_zones(_sub(claim, "incident").get("description"))
 
 
+def incident_type(claim: dict) -> str:
+    return str(pick(claim, "incident_type") or _sub(claim, "incident").get("type") or "").lower()
+
+
+def needs_photos(claim: dict) -> bool:
+    """Photos exigées pour une collision (ou si le type est inconnu), pas pour une panne mécanique."""
+    t = incident_type(claim)
+    return t == "" or "collision" in t
+
+
 def claim_text(claim: dict) -> str:
-    return " ".join(str(x) for x in (pick(claim, "incident_type", default=""),
+    return " ".join(str(x) for x in (incident_type(claim),
                                      _sub(claim, "incident").get("description", "")) if x).lower()
 
 
@@ -170,6 +188,8 @@ def documents_given(claim: dict) -> list:
     for a in claim.get("attachments") or []:
         if isinstance(a, dict):
             docs += [str(a.get("type", "")).lower(), str(a.get("path", "")).lower()]
+        elif isinstance(a, str):
+            docs.append(a.lower())
     return docs
 
 

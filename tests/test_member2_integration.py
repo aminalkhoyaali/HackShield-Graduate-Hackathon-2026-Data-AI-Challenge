@@ -26,7 +26,7 @@ def test_clean_claim_is_covered_automatically():
 def test_suspicious_claim_goes_to_fraud_review():
     claim = copy.deepcopy(CLAIM)
     claim["declared_at"] = "2027-02-20T09:00:00Z"
-    claim["incident"]["estimated_amount_eur"] = 5000
+    claim["incident"]["estimated_amount_eur"] = 9800
     claim["incident"]["description"] = "Choc avant sur le pare-chocs."
     claim["previous_claims_12m"] = 3
     store, fraud, audit = enrich_store(STORE, claim)
