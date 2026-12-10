@@ -1,12 +1,4 @@
-<<<<<<< HEAD
-fastapi
-uvicorn[standard]
-pydantic
-pytest
-httpx
-=======
-
-fastapi
+﻿fastapi
 uvicorn[standard]
 streamlit
 pydantic
@@ -19,4 +11,4 @@ pillow
 pymupdf
 pytest
 python-dotenv
->>>>>>> BRANCH_Quantum-Duo
+httpx
