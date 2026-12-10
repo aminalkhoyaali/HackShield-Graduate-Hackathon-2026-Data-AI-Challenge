@@ -5,11 +5,11 @@ ICON = {"high": "🔴", "medium": "🟠", "low": "🟡"}
 
 
 def merge_route(decision: Optional[dict], fraud: dict, audit: dict) -> str:
-    """Route finale. La fraude élevée prime ; sinon on respecte la décision du membre 1."""
+    """Route finale : si le decision_engine (membre 1) a décidé, c'est lui qui a le dernier mot."""
+    if decision and decision.get("route"):
+        return decision["route"]
     if fraud["level"] == "high":
         return "fraud_review"
-    if decision and decision.get("route") and decision["route"] != "automatic":
-        return decision["route"]
     if fraud["level"] == "medium" or audit["contradictions"] or audit["missing_documents"]:
         return "human_review"
     return (decision or {}).get("route", "automatic")
@@ -30,7 +30,8 @@ def generate_report(claim: dict, evidence: list, fraud: dict, audit: dict,
     L += ["## 2. Clauses applicables", ""]
     if clauses:
         for c in clauses:
-            L.append(f"- **{c.get('clause_id', c.get('id', '?'))}** - {c.get('text', c.get('title', ''))}")
+            L.append(f"- **{c.get('clause_id', c.get('id', '?'))}** - {c.get('title', c.get('text', ''))}"
+                     + (f" ({c['reason']})" if c.get("reason") else ""))
     else:
         L.append("_Aucune clause fournie._")
     L.append("")

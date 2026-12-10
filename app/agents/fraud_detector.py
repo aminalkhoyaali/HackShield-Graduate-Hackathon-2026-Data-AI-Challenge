@@ -2,12 +2,14 @@
 from typing import Optional
 
 from .utils import (SIGNALS_NONE, claim_dates, claim_plate, declared_amount, declared_zones,
-                    estimate_total, evidence_id, evidence_of, fields, image_zones, pick, to_float)
+                    estimate_total, evidence_id, evidence_of, fields, image_zones, needs_photos,
+                    parse_date, pick, to_float)
 
 # --- Paramètres (faciles à expliquer au jury) ---
 LATE_REPORT_DAYS = 30
 EARLY_CLAIM_DAYS = 30
 AMOUNT_GAP_RATIO = 1.25
+EXTREME_GAP_RATIO = 3.0
 REPEAT_CLAIMS_THRESHOLD = 2
 LEVEL_MEDIUM = 30
 LEVEL_HIGH = 60
@@ -20,8 +22,8 @@ def _signal(code, label, weight, triggered, explanation, refs=None):
 
 def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) -> dict:
     """
-    claim    : dict du sinistre (claim.json)
-    evidence : liste de preuves produites par evidence_extractor (membre 1)
+    claim    : dict du sinistre
+    evidence : liste de preuves (evidences de l'EvidenceStore)
     history  : autres sinistres connus [{"claim_id","plate","incident_date","image_hashes":[...]}]
     """
     history = history or []
@@ -39,12 +41,12 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
     signals.append(_signal(
         "F-01", "Déclaration tardive", 15, gap is not None and gap > LATE_REPORT_DAYS,
         f"Sinistre déclaré {gap} jours après l'incident (seuil {LATE_REPORT_DAYS})." if gap is not None
-        else "Dates insuffisantes pour évaluer ce signal."))
+        else "Date de déclaration absente : signal non évaluable."))
 
-    # F-02 sinistre juste après le début du contrat
+    # F-02 sinistre peu après la souscription (signal faible)
     since = (incident - start).days if incident and start else None
     signals.append(_signal(
-        "F-02", "Sinistre peu après la souscription", 20,
+        "F-02", "Sinistre peu après la souscription", 10,
         since is not None and 0 <= since <= EARLY_CLAIM_DAYS,
         f"Incident {since} jours après le début du contrat (seuil {EARLY_CLAIM_DAYS})." if since is not None
         else "Date de début de contrat absente."))
@@ -56,14 +58,25 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
         "La date de l'incident est en dehors des dates du contrat." if outside
         else "Incident dans la période du contrat (ou dates absentes)."))
 
-    # F-04 écart montant déclaré / devis
-    ratio = None
-    if declared and est_total:
-        ratio = max(declared, est_total) / min(declared, est_total)
+    # F-04 écart montant déclaré / devis ; F-10 écart extrême
+    ratio = max(declared, est_total) / min(declared, est_total) if declared and est_total else None
+    txt = (f"Déclaré {declared:.0f} vs devis {est_total:.0f} (rapport {ratio:.2f})."
+           if ratio is not None else "Montant déclaré ou devis manquant.")
+    signals.append(_signal("F-04", "Écart entre montant déclaré et devis", 15,
+                           ratio is not None and ratio > AMOUNT_GAP_RATIO, txt, est_refs))
+    signals.append(_signal("F-10", "Écart de montant extrême (x3 ou plus)", 25,
+                           ratio is not None and ratio >= EXTREME_GAP_RATIO, txt, est_refs))
+
+    # F-11 devis daté avant l'incident
+    early = []
+    for e in estimates:
+        d = parse_date(pick(fields(e), "date", "estimate_date", "issued_at"))
+        if d and incident and d < incident:
+            early.append((evidence_id(e), d))
     signals.append(_signal(
-        "F-04", "Écart entre montant déclaré et devis", 20, ratio is not None and ratio > AMOUNT_GAP_RATIO,
-        f"Déclaré {declared:.0f} vs devis {est_total:.0f} (rapport {ratio:.2f}, seuil {AMOUNT_GAP_RATIO})."
-        if ratio is not None else "Montant déclaré ou devis manquant.", est_refs))
+        "F-11", "Devis antérieur à l'incident", 35, bool(early),
+        f"Devis daté du {early[0][1]}, avant l'incident ({incident})." if early
+        else "Chronologie devis / incident cohérente (ou dates absentes).", [x[0] for x in early] or est_refs))
 
     # F-05 sinistres répétés
     plate = claim_plate(claim)
@@ -82,18 +95,18 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
         f"{len(dup)} image(s) identique(s) à des photos d'un autre sinistre." if dup
         else "Aucune photo dupliquée détectée.", img_refs))
 
-    # F-07 zones déclarées sans lien avec les photos (zone vue comme saine ou non photographiée)
+    # F-07 zones déclarées sans lien avec les photos (si les zones sont identifiables)
     decl_zones = declared_zones(claim)
     damaged, clear = image_zones(images)
     mismatch = bool(decl_zones and (damaged or clear) and decl_zones.isdisjoint(damaged))
     signals.append(_signal(
         "F-07", "Dommages photographiés ≠ dommages déclarés", 20, mismatch,
         f"Zones déclarées {sorted(decl_zones)} vs dommages visibles {sorted(damaged)} (zones saines : {sorted(clear)})."
-        if decl_zones and (damaged or clear) else "Zones non comparables.", img_refs))
+        if decl_zones and (damaged or clear) else "Zones non identifiables : signal non évalué.", img_refs))
 
-    # F-08 aucune photo
+    # F-08 aucune photo (seulement quand des photos sont attendues)
     signals.append(_signal(
-        "F-08", "Aucune photo fournie", 10, len(images) == 0,
+        "F-08", "Aucune photo fournie", 10, needs_photos(claim) and len(images) == 0,
         "Aucune preuve visuelle n'a été extraite du dossier." if not images else f"{len(images)} photo(s) fournie(s)."))
 
     # F-09 montant rond élevé (signal faible)
@@ -110,11 +123,11 @@ def detect_fraud(claim: dict, evidence: list, history: Optional[list] = None) ->
                   else "Aucun signal declenche."))
     return {
         "claim_id": pick(claim, "claim_id", "id"),
-        "score": round(score / 100, 2),          # 0-1, comme dans expected-evidence-store.json
+        "score": round(score / 100, 2),          # 0-1, comme exigé par le schéma EvidenceStore
         "score_100": score,
         "level": level,
         "route_hint": route,
         "signals": [f"{s['code']} {s['label']} : {s['explanation']}" for s in fired] or [SIGNALS_NONE],
-        "signal_details": signals,               # détail complet (poids, preuves) pour le rapport
+        "signal_details": signals,
         "summary": summary,
     }

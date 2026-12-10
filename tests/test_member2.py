@@ -31,12 +31,12 @@ def test_suspicious_variant_is_flagged():
     assert f["level"] == "high" and f["route_hint"] == "fraud_review"
     assert all(s["explanation"] for s in f["signal_details"])
     assert a["status"] == "inconsistent"
-    assert any(c["code"] == "C-05" and c["severity"] == "high" for c in a["contradictions"])
+    assert any(c["code"] == "I-05" and c["severity"] == "high" for c in a["contradictions"])
 
 
 def test_missing_photos_and_estimate():
     a = audit_consistency({"claim_id": "X", "incident": {"date": "2026-11-17", "description": "Choc."}}, [])
-    assert a["status"] == "incomplete" and set(a["missing_documents"]) == {"estimate", "photos"}
+    assert a["status"] == "ambiguous" and set(a["missing_documents"]) == {"estimate", "photos"}
 
 
 def test_api_sample_and_analyze(monkeypatch):
