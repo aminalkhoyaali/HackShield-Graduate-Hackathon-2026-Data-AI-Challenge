@@ -1,5 +1,4 @@
-
-fastapi
+﻿fastapi
 uvicorn[standard]
 streamlit
 pydantic
@@ -12,3 +11,4 @@ pillow
 pymupdf
 pytest
 python-dotenv
+httpx
