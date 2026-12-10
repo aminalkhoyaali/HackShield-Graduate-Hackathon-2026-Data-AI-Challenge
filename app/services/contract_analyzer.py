@@ -112,6 +112,7 @@ def analyze_contract(claim_id: str, evidence_store: dict):
                 "illisible",
                 "aucune image",
                 "aucun document",
+                "piece manquante",
             ]
         )
         for issue in issues
